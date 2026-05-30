@@ -2,13 +2,13 @@
 // pixels back by transferring the ArrayBuffer (no copy). Scenes are resolved by
 // name here — functions can't cross the thread boundary, only the name does.
 import { parentPort } from "node:worker_threads";
-import { getScene } from "./scenes.js";
+import { resolveScene } from "./scenes.js";
 import { renderBand } from "./render.js";
 
 parentPort.on("message", (msg) => {
-  const { id, sceneName, width, height, y0, y1, t, opts } = msg;
+  const { id, sceneSpec, width, height, y0, y1, t, opts } = msg;
   try {
-    const scene = getScene(sceneName);
+    const scene = resolveScene(sceneSpec);
     const band = renderBand(scene, width, height, y0, y1, t, opts);
     parentPort.postMessage({ id, y0, ok: true, buffer: band.buffer }, [band.buffer]);
   } catch (err) {

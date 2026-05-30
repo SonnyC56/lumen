@@ -3,7 +3,7 @@
 // to single-threaded rendering when threads<=1 or if a worker ever errors.
 import os from "node:os";
 import { Worker } from "node:worker_threads";
-import { getScene } from "./scenes.js";
+import { resolveScene } from "./scenes.js";
 import { renderBand } from "./render.js";
 
 export class RenderPool {
@@ -39,12 +39,12 @@ export class RenderPool {
     this.workers = [];
   }
 
-  _single(sceneName, width, height, t, opts) {
-    return renderBand(getScene(sceneName), width, height, 0, height, t, opts);
+  _single(sceneSpec, width, height, t, opts) {
+    return renderBand(resolveScene(sceneSpec), width, height, 0, height, t, opts);
   }
 
-  async renderFrame(sceneName, width, height, t, opts = {}) {
-    if (!this.useWorkers) return this._single(sceneName, width, height, t, opts);
+  async renderFrame(sceneSpec, width, height, t, opts = {}) {
+    if (!this.useWorkers) return this._single(sceneSpec, width, height, t, opts);
 
     const per = Math.ceil(height / this.workers.length);
     const bands = [];
@@ -56,7 +56,7 @@ export class RenderPool {
         bands.map(([y0, y1], idx) =>
           this._dispatch(this.workers[idx % this.workers.length], {
             id: this._id++,
-            sceneName, width, height, y0, y1, t, opts,
+            sceneSpec, width, height, y0, y1, t, opts,
           }).then((msg) => {
             out.set(new Uint8Array(msg.buffer), msg.y0 * width * 3);
           })
@@ -66,7 +66,7 @@ export class RenderPool {
     } catch {
       // A worker failed — drop to single-thread for this and all future frames.
       this._disableWorkers();
-      return this._single(sceneName, width, height, t, opts);
+      return this._single(sceneSpec, width, height, t, opts);
     }
   }
 

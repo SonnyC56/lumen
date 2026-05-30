@@ -11,10 +11,12 @@ import { frameToAnsi } from "./ascii.js";
 import { encodePNG } from "./png.js";
 import { encodeAPNG } from "./apng.js";
 import { sceneNames, PERIOD } from "./scenes.js";
+import { deriveIdenticonParams } from "./identicon.js";
 
 function parseArgs(argv) {
   const a = {
     scene: "mandelbulb",
+    identicon: null,
     width: null, height: null,
     fps: 24, frames: Infinity, time: 0,
     aa: null, bounces: 1, threads: null,
@@ -28,6 +30,7 @@ function parseArgs(argv) {
     const next = () => argv[++i];
     switch (arg) {
       case "-s": case "--scene": a.scene = next(); break;
+      case "--identicon": a.identicon = next(); break;
       case "-w": case "--width": a.width = parseInt(next(), 10); break;
       case "-h": case "--height": a.height = parseInt(next(), 10); break;
       case "--fps": a.fps = Math.max(1, parseInt(next(), 10)); break;
@@ -60,6 +63,7 @@ const HELP = `lumen — a zero-dependency, multi-core terminal raymarcher
 Usage: lumen [options]
 
   -s, --scene <name>   ${sceneNames().join(" | ")}   (default: mandelbulb)
+      --identicon <s>  render a unique 3D-fractal "fingerprint" of string <s>
   -w, --width <n>      ASCII columns        (default: terminal width)
   -h, --height <n>     ASCII rows           (default: terminal height)
       --fps <n>        target frame rate    (default: 24)
@@ -86,10 +90,21 @@ async function main() {
     process.stdout.write(HELP);
     return;
   }
-  // Validate scene early (throws a friendly message otherwise).
-  if (!sceneNames().includes(opts.scene)) {
-    process.stderr.write(`lumen: unknown scene "${opts.scene}" — choose: ${sceneNames().join(", ")}\n`);
-    process.exit(2);
+  // Resolve what we're rendering: a hash-seeded fractal identicon, or a named
+  // gallery scene. `sceneSpec` is plain data so it can cross to worker threads.
+  let sceneSpec;
+  let label;
+  if (opts.identicon != null) {
+    const params = deriveIdenticonParams(opts.identicon);
+    sceneSpec = { kind: "identicon", params };
+    label = `identicon "${params.input}" (sha256:${params.hashHex.slice(0, 12)}…)`;
+  } else {
+    if (!sceneNames().includes(opts.scene)) {
+      process.stderr.write(`lumen: unknown scene "${opts.scene}" — choose: ${sceneNames().join(", ")}\n`);
+      process.exit(2);
+    }
+    sceneSpec = opts.scene;
+    label = opts.scene;
   }
 
   const width = opts.width ?? Math.min(process.stdout.columns || 100, 160);
@@ -102,13 +117,13 @@ async function main() {
   if (opts.apng) {
     const { apngWidth: w, apngHeight: h, apngFrames: n } = opts;
     process.stderr.write(
-      `Rendering ${n} frames @ ${w}x${h}, aa=${imageAA}, scene=${opts.scene}, threads=${pool.threads}…\n`
+      `Rendering ${n} frames @ ${w}x${h}, aa=${imageAA}, scene=${label}, threads=${pool.threads}…\n`
     );
     const frames = [];
     const started = Date.now();
     for (let i = 0; i < n; i++) {
       const t = (i / n) * PERIOD; // exactly one period → seamless loop
-      frames.push(await pool.renderFrame(opts.scene, w, h, t, { aa: imageAA, bounces: opts.bounces, charAspect: 1 }));
+      frames.push(await pool.renderFrame(sceneSpec, w, h, t, { aa: imageAA, bounces: opts.bounces, charAspect: 1 }));
       process.stderr.write(`\r  frame ${i + 1}/${n}`);
     }
     const png = encodeAPNG(w, h, frames, { fps: opts.apngFps });
@@ -122,10 +137,10 @@ async function main() {
 
   // ─── Single snapshot ─────────────────────────────────────────────────────────
   if (opts.snapshot) {
-    const rgb = await pool.renderFrame(opts.scene, width, height, opts.time, { aa: liveAA, bounces: opts.bounces, charAspect: CHAR_ASPECT });
+    const rgb = await pool.renderFrame(sceneSpec, width, height, opts.time, { aa: liveAA, bounces: opts.bounces, charAspect: CHAR_ASPECT });
     process.stdout.write(frameToAnsi(width, height, rgb, { color: opts.color }) + "\n");
     if (opts.png) {
-      const png = await pool.renderFrame(opts.scene, opts.pngWidth, opts.pngHeight, opts.time, { aa: imageAA, bounces: opts.bounces, charAspect: 1 });
+      const png = await pool.renderFrame(sceneSpec, opts.pngWidth, opts.pngHeight, opts.time, { aa: imageAA, bounces: opts.bounces, charAspect: 1 });
       writeFileSync(opts.png, encodePNG(opts.pngWidth, opts.pngHeight, png));
       process.stderr.write(`Wrote ${opts.png} (${opts.pngWidth}x${opts.pngHeight})\n`);
     }
@@ -150,7 +165,7 @@ async function main() {
   for (let frame = 0; frame < opts.frames; frame++) {
     const start = Date.now();
     const t = opts.time + frame / opts.fps;
-    const rgb = await pool.renderFrame(opts.scene, width, height, t, { aa: liveAA, bounces: opts.bounces, charAspect: CHAR_ASPECT });
+    const rgb = await pool.renderFrame(sceneSpec, width, height, t, { aa: liveAA, bounces: opts.bounces, charAspect: CHAR_ASPECT });
     process.stdout.write((interactive ? "\x1b[H" : "") + frameToAnsi(width, height, rgb, { color: opts.color }) + "\n");
     if (frame + 1 < opts.frames) await sleep(Math.max(0, frameMs - (Date.now() - start)));
   }

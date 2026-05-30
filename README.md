@@ -50,10 +50,39 @@ npm test                                          # 23 tests, zero frameworks
 
 All scenes animate over a fixed period, so `--apng` loops are seamless.
 
+## Fractal identicons — a unique 3D fingerprint for any string
+
+```bash
+node src/cli.js --identicon "alice@example.com" --snapshot --png alice.png
+node src/cli.js --identicon "alice@example.com" --apng alice.png   # animated
+```
+
+Hash a string (SHA-256, a Node built-in) and read bytes out of the digest to seed
+a **Juliabulb** — its constant `c`, its fractal power, a color palette, and the
+camera. The result is a deterministic, one-of-a-kind 3D fractal avatar: the same
+string always produces the same fractal; different strings produce visibly
+different shapes *and* colors. It exports as a still or a looping animation.
+
+| `"alice@example.com"` | `"bob@example.com"` |
+|:--:|:--:|
+| ![](docs/id-alice.png) | ![](docs/id-bob.png) |
+
+![Animated fractal identicon spinning](docs/id-alice-spin.png)
+
+**Why this is new.** Conventional identicons are 2D — pixel sprites (GitHub,
+Blockies), geometric tiles (Jdenticon), or RandomArt. The canonical
+[`awesome-identicons`](https://github.com/drhus/awesome-identicons) catalog lists
+~29 generators and **none is a 3D raymarched / distance-estimated fractal**, let
+alone an animated one. Mandelbulb/Juliabulb raymarchers exist, and 2D "fractal"
+hash-art exists, but a **hash-seeded, distance-estimated 3D-fractal identicon
+rendered as a looping animated PNG** appears to be a genuinely new combination
+(checked against the catalog above and GitHub/npm searches, May 2026).
+
 ## CLI options
 
 ```
 -s, --scene <name>   mandelbulb | jack | columns        (default: mandelbulb)
+    --identicon <s>  render a unique 3D-fractal fingerprint of string <s>
 -w, --width <n>      ASCII columns          (default: terminal width)
 -h, --height <n>     ASCII rows             (default: terminal height)
     --fps <n>        target frame rate      (default: 24)

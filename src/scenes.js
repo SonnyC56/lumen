@@ -6,6 +6,7 @@
 import { vec, sub, mul, add, normalize, rotateX, rotateY, mix } from "./vec3.js";
 import { plane, sphere, opSmoothUnion, roundBox, repeat } from "./sdf.js";
 import { mandelbulb } from "./fractal.js";
+import { buildIdenticonScene } from "./identicon.js";
 
 export const PERIOD = Math.PI * 2; // one full loop, in seconds
 
@@ -123,4 +124,17 @@ export function getScene(name) {
     throw new Error(`unknown scene "${name}" — choose from: ${sceneNames().join(", ")}`);
   }
   return scene;
+}
+
+/**
+ * Resolve a scene spec to a scene object. A spec is either a gallery name
+ * (string) or a plain-data descriptor like { kind: "identicon", params }. Specs
+ * are plain data so they can cross the worker_threads boundary — the scene's
+ * functions are reconstructed inside whichever thread renders it.
+ */
+export function resolveScene(spec) {
+  if (typeof spec === "string") return getScene(spec);
+  if (spec && spec.kind === "identicon") return buildIdenticonScene(spec.params);
+  if (spec && typeof spec.name === "string") return getScene(spec.name);
+  throw new Error("resolveScene: invalid scene spec");
 }

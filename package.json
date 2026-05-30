@@ -1,0 +1,17 @@
+{
+  "name": "lumen",
+  "version": "0.1.0",
+  "description": "A zero-dependency terminal raymarcher — renders an animated, lit 3D scene to your terminal in truecolor ASCII, and exports frames as PNG.",
+  "type": "module",
+  "bin": {
+    "lumen": "src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js",
+    "snapshot": "node src/cli.js --snapshot --png lumen.png",
+    "test": "node --test"
+  },
+  "keywords": ["raymarching", "sdf", "ascii", "terminal", "graphics", "png", "zero-dependency"],
+  "engines": { "node": ">=18" },
+  "license": "MIT"
+}

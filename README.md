@@ -1,94 +1,118 @@
 # lumen
 
-A tiny **raymarcher that runs in your terminal** — and has **zero dependencies**.
-It sphere-traces a signed-distance scene, lights it with diffuse + specular +
-soft shadows + ambient occlusion, and paints the result as truecolor ANSI ASCII.
-It can also export any frame as a real PNG, using nothing but Node's built-in
-`zlib`.
+A **multi-core, zero-dependency raymarcher** that renders a 3D Mandelbulb fractal
+to your terminal in truecolor ASCII — and exports it as a still **PNG** or a
+seamless looping **animated PNG**, all encoded by hand on top of nothing but
+Node's built-in `zlib`.
 
-![A rendered frame: a warm tetrahedral metaball sculpture on a checkerboard floor under a gradient sky](docs/lumen.png)
+No `npm install`. No `node_modules`. No GPU. Just Node ≥ 18.
 
-*(that's a 960×600 PNG written by `lumen` itself — see [`src/png.js`](src/png.js))*
+![A raymarched Mandelbulb fractal with orbit-trap coloring on a reflective floor](docs/mandelbulb.png)
 
-## Why
+![A seamless looping animation of the Mandelbulb morphing and orbiting](docs/mandelbulb-spin.png)
 
-It's a complete little graphics engine you can read in an afternoon: real
-raymarching math, real lighting, a hand-rolled PNG encoder — and **not a single
-`npm install`**. Runs anywhere Node ≥ 18 does.
+*Both images were written by lumen itself. The second is a real animated PNG (APNG) — 36 frames in one file. (GitHub animates it inline.)*
 
 ## Quick start
 
 ```bash
-node src/cli.js            # animate in your terminal — Ctrl-C to quit
-node src/cli.js --snapshot # render one frame and exit
-node src/cli.js --snapshot --png out.png   # ...and save it as a PNG
-npm test                   # run the suite (node --test, zero deps)
+node src/cli.js                                   # animate in your terminal (Ctrl-C)
+node src/cli.js --scene mandelbulb --snapshot     # one frame, ASCII
+node src/cli.js --snapshot --png out.png          # ...and a 640x400 PNG
+node src/cli.js --apng spin.png                   # a seamless looping animated PNG
+node src/cli.js --scene jack                       # a different scene
+npm test                                          # 23 tests, zero frameworks
 ```
 
-No install step. No `node_modules`. Just Node.
+## What makes it interesting
 
-## What you're looking at
+- **A real 3D fractal.** The default scene is a **Mandelbulb**, sphere-traced with
+  a distance estimator and tinted by an orbit trap ([`fractal.js`](src/fractal.js)).
+- **It looks good.** Reflections with Schlick Fresnel, anti-aliasing, soft shadows,
+  ambient occlusion, a cosine-palette material model, and a mirror floor.
+- **It's fast — across all your cores.** Frames are split into horizontal bands and
+  rendered in parallel with Node `worker_threads` ([`pool.js`](src/pool.js) /
+  [`worker.js`](src/worker.js)). On a 32-core box a 720×540 Mandelbulb drops from
+  ~15s to ~3s. Falls back to single-threaded automatically.
+- **It writes its own image formats.** PNG and **APNG** are assembled by hand —
+  chunks, CRC-32, the `acTL`/`fcTL`/`fdAT` animation control chunks — using only
+  Node's `zlib` for DEFLATE ([`png.js`](src/png.js) / [`apng.js`](src/apng.js)).
+- **Still a terminal toy.** Renders to 24-bit ANSI ASCII so you can just watch it spin.
+- **Zero dependencies.** Every line is in this repo. Tests use the built-in
+  `node:test` runner.
 
-A central sphere with four arms at the vertices of a regular tetrahedron, melted
-together with a smooth-minimum union so it reads as one organic "jack". It tumbles
-on two axes and the arms slowly extend and retract, so the sculpture appears to
-breathe. The floor is a checkerboard plane; the sky is a gradient with a soft sun
-glow in the light direction.
+## Scenes
+
+| `--scene mandelbulb` (default) | `--scene jack` | `--scene columns` |
+|:--:|:--:|:--:|
+| ![](docs/mandelbulb.png) | ![](docs/jack.png) | ![](docs/columns.png) |
+| power-8 fractal, orbit-trap color | tetrahedral metaball | infinite repeated colonnade |
+
+All scenes animate over a fixed period, so `--apng` loops are seamless.
 
 ## CLI options
 
 ```
--w, --width <n>      ASCII columns        (default: terminal width)
--h, --height <n>     ASCII rows           (default: terminal height)
-    --fps <n>        target frame rate    (default: 24)
-    --frames <n>     render N frames then exit (default: until Ctrl-C)
+-s, --scene <name>   mandelbulb | jack | columns        (default: mandelbulb)
+-w, --width <n>      ASCII columns          (default: terminal width)
+-h, --height <n>     ASCII rows             (default: terminal height)
+    --fps <n>        target frame rate      (default: 24)
+    --frames <n>     render N frames then exit
 -t, --time <secs>    start / snapshot time
+    --aa <n>         anti-aliasing samples per axis (default: 1; 2 for images)
+    --bounces <n>    reflection bounces     (default: 1)
+    --threads <n>    worker threads         (default: min(cores, 8))
     --snapshot       render a single frame and exit
-    --no-color       monochrome ASCII (no ANSI truecolor)
-    --png <file>     also write the frame as a PNG (square pixels)
-    --png-width <n> / --png-height <n>     PNG size (default: 640x400)
+    --no-color       monochrome ASCII
+    --png <file>     also write a PNG (--png-width / --png-height, default 640x400)
+    --apng <file>    write a looping animated PNG (--apng-width/-height, 36 frames)
     --help
 ```
 
 ## How it works
 
-The pipeline, per pixel, per frame:
+Per sub-pixel sample, per frame:
 
-1. **Camera** — build a ray from the eye through the pixel ([`render.js`](src/render.js)).
-2. **Sphere tracing** — step along the ray by the distance to the nearest surface
-   (the scene SDF in [`scene.js`](src/scene.js) / primitives in [`sdf.js`](src/sdf.js))
-   until we're within ε of a surface or we exceed the far plane.
-3. **Shading** — at the hit, estimate the normal from the SDF gradient, then add
-   ambient + Lambert diffuse + Blinn-Phong specular, attenuated by a
-   penumbra-style **soft shadow** and **ambient occlusion**, with distance fog into
-   the sky.
-4. **Tone map + gamma** → 0–255 RGB.
-5. **Output** — either a luminance ramp + 24-bit ANSI color to the terminal
-   ([`ascii.js`](src/ascii.js)), or a PNG ([`png.js`](src/png.js)).
+1. **Camera** builds a ray ([`render.js`](src/render.js)).
+2. **Sphere tracing** steps along it by the distance to the nearest surface — the
+   scene SDF ([`scenes.js`](src/scenes.js), primitives in [`sdf.js`](src/sdf.js),
+   the fractal DE in [`fractal.js`](src/fractal.js)) — until it grazes a surface.
+3. **Shading** estimates the normal from the SDF gradient, then sums ambient +
+   Lambert diffuse + Blinn-Phong specular, gated by a penumbra **soft shadow** and
+   **ambient occlusion**, with distance fog.
+4. **Reflection** casts a bounce ray and blends it in by a Schlick Fresnel term.
+5. **Anti-aliasing** averages an `aa × aa` grid of these samples.
+6. **Output** → 24-bit ANSI ASCII ([`ascii.js`](src/ascii.js)), a PNG, or an APNG.
 
-The PNG encoder is the only "infrastructure" here and it's ~70 lines: build the
-8-byte signature, an `IHDR` chunk, an `IDAT` chunk (filtered scanlines run through
-`zlib.deflateSync`), and `IEND` — each chunk length-prefixed and CRC-32 checked.
+The parallelism is the fun systems bit: a [`RenderPool`](src/pool.js) keeps a set
+of workers alive, hands each a band of rows per frame (passing only the scene
+*name* + numbers — functions can't cross the thread boundary), and reassembles the
+transferred pixel buffers. Animated-PNG export reuses the pool across frames.
 
 ## Project layout
 
 ```
 src/
-  vec3.js    3D vector math (pure functions, {x,y,z})
-  sdf.js     signed distance primitives + boolean/smooth combinators
-  scene.js   the animated scene SDF + materials
-  render.js  camera, raymarch, normals, shadows, AO, lighting, tone map
-  ascii.js   RGB buffer → truecolor ANSI ASCII
-  png.js     RGB buffer → PNG (zlib + hand-rolled chunks/CRC)
-  cli.js     arg parsing, the animation loop, snapshot/PNG modes
-test/        node:test suites for vec3, sdf/scene, and the PNG encoder
+  vec3.js     3D vector math (pure functions)
+  sdf.js      signed-distance primitives + combinators (incl. space repetition)
+  fractal.js  Mandelbulb distance estimator + orbit trap
+  scenes.js   the scene gallery: geometry, materials, cameras
+  render.js   raymarch + lighting + reflections + AA  (renderBand for workers)
+  worker.js   worker_threads entry — renders a band of rows
+  pool.js     thread pool; splits/reassembles frames; single-thread fallback
+  ascii.js    RGB → truecolor ANSI ASCII
+  png.js      PNG primitives (chunks, CRC-32) + still encoder
+  apng.js     animated-PNG encoder (acTL / fcTL / fdAT)
+  cli.js      arg parsing, the animation loop, snapshot/PNG/APNG modes
+test/         node:test suites for vec3, sdf/scenes, fractal, and APNG
 ```
 
 ## Tests
 
-`npm test` runs the built-in Node test runner over the vector math, the SDF
-primitives + scene, and the PNG encoder (it inflates the `IDAT` back and checks
-the pixels round-trip). 15 tests, no test framework to install.
+`npm test` runs 23 tests with the built-in Node runner — vector math, SDF
+primitives + every registered scene, the Mandelbulb estimator (including that it
+never overshoots the surface), and the APNG encoder (chunk order, sequence
+numbers, frame count). No test framework to install.
 
 ## License
 

@@ -19,6 +19,19 @@ export const torus = (p, t) => {
   return Math.hypot(q.x, q.y) - t.y;
 };
 
+// Rounded box: a box of half-extents `b` with corner radius `r`.
+export const roundBox = (p, b, r) => {
+  const q = sub(absv(p), b);
+  return len(maxs(q, 0)) + Math.min(Math.max(q.x, Math.max(q.y, q.z)), 0) - r;
+};
+
+// Infinite cylinder along the Y axis.
+export const cylinderY = (p, r) => Math.hypot(p.x, p.z) - r;
+
+// Fold a coordinate into a repeating cell of size `c` (centered) — tiles the
+// scene to infinity for free.
+export const repeat = (x, c) => x - c * Math.round(x / c);
+
 export const opUnion = (a, b) => Math.min(a, b);
 export const opSubtract = (a, b) => Math.max(-a, b);
 export const opIntersect = (a, b) => Math.max(a, b);

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { vec } from "../src/vec3.js";
-import { sphere, plane, box, torus, opUnion, opSubtract, opSmoothUnion } from "../src/sdf.js";
-import { map, MAT_GROUND, MAT_BLOB } from "../src/scene.js";
+import { sphere, plane, box, torus, roundBox, repeat, opUnion, opSubtract, opSmoothUnion } from "../src/sdf.js";
+import { getScene, sceneNames, MAT_GROUND, MAT_OBJ } from "../src/scenes.js";
 
 const close = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 
@@ -40,10 +40,28 @@ test("boolean combinators", () => {
   assert.ok(s <= Math.min(a, b) + 1e-9);
 });
 
-test("scene map returns a finite distance + a known material", () => {
-  const r = map(vec(0, 5, 0), 0.0);
-  assert.ok(Number.isFinite(r.d));
-  assert.ok(r.mat === MAT_GROUND || r.mat === MAT_BLOB);
-  // far below the plane → ground material, large positive-ish distance handled
-  assert.equal(map(vec(0, -5, 0), 0).mat, MAT_GROUND);
+test("roundBox / repeat helpers", () => {
+  assert.ok(roundBox(vec(0, 0, 0), vec(1, 1, 1), 0.2) < 0); // inside
+  assert.ok(roundBox(vec(3, 0, 0), vec(1, 1, 1), 0.2) > 0); // outside
+  assert.ok(close(repeat(0.4, 2), 0.4)); // within the centered cell
+  assert.ok(close(repeat(2.4, 2), 0.4)); // folds back into the cell
+  assert.ok(close(repeat(-2.4, 2), -0.4)); // symmetric
+});
+
+test("every registered scene maps to a finite distance + known material", () => {
+  for (const name of sceneNames()) {
+    const scene = getScene(name);
+    const r = scene.map(vec(0.4, 5, 0.3), 0.3);
+    assert.ok(Number.isFinite(r.d), `${name} distance finite`);
+    assert.ok(r.mat === MAT_GROUND || r.mat === MAT_OBJ, `${name} material id`);
+    // far below the plane is always ground
+    assert.equal(scene.map(vec(0, -6, 0), 0.3).mat, MAT_GROUND, `${name} ground below`);
+    // material lookup returns a sane shape
+    const m = scene.material(vec(0.4, 0.4, 0.3), vec(0, 1, 0), MAT_OBJ, 0.3);
+    assert.ok(Number.isFinite(m.reflect) && m.albedo && Number.isFinite(m.specPow));
+  }
+});
+
+test("getScene rejects unknown names", () => {
+  assert.throws(() => getScene("nope"), /unknown scene/);
 });

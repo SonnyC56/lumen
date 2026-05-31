@@ -1,7 +1,7 @@
 {
   "name": "lumen",
   "version": "0.1.0",
-  "description": "A zero-dependency terminal raymarcher — renders an animated, lit 3D scene to your terminal in truecolor ASCII, and exports frames as PNG.",
+  "description": "A zero-dependency, multi-core raymarcher: renders 3D fractals to the terminal (truecolor ASCII), to PNG/animated-PNG, and serves deterministic 3D-fractal identicons over HTTP.",
   "type": "module",
   "bin": {
     "lumen": "src/cli.js"
@@ -9,9 +9,10 @@
   "scripts": {
     "start": "node src/cli.js",
     "snapshot": "node src/cli.js --snapshot --png lumen.png",
+    "serve": "node src/server.js",
     "test": "node --test"
   },
-  "keywords": ["raymarching", "sdf", "ascii", "terminal", "graphics", "png", "zero-dependency"],
+  "keywords": ["raymarching", "sdf", "fractal", "mandelbulb", "identicon", "ascii", "terminal", "apng", "zero-dependency"],
   "engines": { "node": ">=18" },
   "license": "MIT"
 }

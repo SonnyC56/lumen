@@ -78,6 +78,30 @@ hash-art exists, but a **hash-seeded, distance-estimated 3D-fractal identicon
 rendered as a looping animated PNG** appears to be a genuinely new combination
 (checked against the catalog above and GitHub/npm searches, May 2026).
 
+## Run it as a service
+
+```bash
+npm run serve            # http://localhost:8787  (PORT env to change)
+```
+
+A zero-dependency `node:http` server that renders identicons on demand:
+
+| Route | What |
+|---|---|
+| `GET /` | a tiny self-contained demo page (type a name, watch the fractal) |
+| `GET /avatar/<name>.png` | a still identicon — `?size=256` (64–1024), `?aa=` |
+| `GET /avatar/<name>.apng` | an animated one — `?size=` `?frames=36` `?fps=18` |
+| `GET /healthz` | liveness |
+
+```html
+<img src="http://localhost:8787/avatar/alice@example.com.png?size=128">
+```
+
+It renders across CPU cores via the worker pool. Because output is deterministic,
+responses carry a strong `ETag` + `Cache-Control: immutable`, an in-memory cache
+makes repeats instant, and concurrent requests for the same avatar are coalesced
+into a single render. The HTTP bytes are identical to `--identicon` from the CLI.
+
 ## CLI options
 
 ```
